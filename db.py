@@ -1,5 +1,5 @@
 """
-db.py — Nexus Oracle-MMS persistence layer.
+db.py — Fabrica Hakim persistence layer.
 All tribal knowledge and incident logs are stored in a local SQLite database
 so data survives browser refreshes and server restarts.
 """
@@ -8,7 +8,7 @@ import json
 import datetime
 import os
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "nexus_oracle.db")
+DB_PATH = os.path.join(os.path.dirname(__file__), "fabrica_hakim.db")
 
 
 def get_connection() -> sqlite3.Connection:
@@ -125,6 +125,30 @@ def get_all_incidents(limit: int = 50) -> list[dict]:
     return result
 
 
+def get_machine_stats(machine: str) -> dict:
+    """Return per-machine incident history and tribal tips for Machine Passport."""
+    with get_connection() as conn:
+        incidents = [dict(r) for r in conn.execute(
+            "SELECT * FROM incident_log WHERE machine = ? ORDER BY logged_at DESC", (machine,)
+        ).fetchall()]
+        tips = [dict(r) for r in conn.execute(
+            "SELECT * FROM tribal_knowledge WHERE machine = ? ORDER BY timestamp DESC", (machine,)
+        ).fetchall()]
+
+    total_forex = sum(i.get("forex_savings", 0) for i in incidents)
+    critical_count = sum(1 for i in incidents if i.get("urgency") in ("Critical", "High"))
+    health_score = max(0, 100 - critical_count * 20) if incidents else 100
+
+    return {
+        "incidents": incidents,
+        "tips": tips,
+        "total_forex": total_forex,
+        "critical_count": critical_count,
+        "health_score": health_score,
+        "last_incident": incidents[0] if incidents else None,
+    }
+
+
 # ── Aggregate Stats ───────────────────────────────────────────────────────────
 
 def get_stats() -> dict:
@@ -161,11 +185,11 @@ DEMO_TIPS = [
 ]
 
 DEMO_INCIDENTS = [
-    ("Visual", "Compressor A", {"urgency": "High", "diagnosis": "Bearing wear detected on main shaft — visible scoring on housing.", "line_status": "CONTINUE RUNNING", "steps": ["Apply emergency grease", "Schedule replacement within 48h", "Monitor temperature every 30 min"], "energy_waste": "12-18%", "co2_prevented": "8.4 kg/day", "leakage_avoided": "Oil Leak Avoided", "health_deviation": "N/A"}, 0, False),
-    ("Acoustic", "Boiler Unit 2", {"urgency": "Medium", "diagnosis": "Minor pressure fluctuation detected — within acceptable range based on Tribal Knowledge.", "line_status": "CONTINUE RUNNING", "steps": ["Monitor for 2 hours", "Log pressure readings every 15 min"], "energy_waste": "5-8%", "co2_prevented": "3.1 kg/day", "leakage_avoided": "None", "health_deviation": "7%"}, 0, False),
-    ("Visual", "Lathe #3", {"urgency": "Critical", "diagnosis": "Spindle misalignment — risk of catastrophic failure and workpiece ejection.", "line_status": "STOP LINE", "steps": ["Halt operations immediately", "Lock out / tag out machine", "Call maintenance team", "Realign spindle to spec"], "energy_waste": "25-30%", "co2_prevented": "18.2 kg/day", "leakage_avoided": "Coolant Leak Avoided", "health_deviation": "N/A"}, 32000, True),
-    ("Acoustic", "Hydraulic Press #1", {"urgency": "Low", "diagnosis": "Normal operating sound. Slight resonance in hydraulic lines — no action required.", "line_status": "CONTINUE RUNNING", "steps": ["Continue normal operation", "Schedule routine check next week"], "energy_waste": "2-3%", "co2_prevented": "1.2 kg/day", "leakage_avoided": "None", "health_deviation": "3%"}, 0, False),
-    ("Visual", "Conveyor Belt B", {"urgency": "High", "diagnosis": "Belt tension below threshold — edge fraying detected. Risk of belt snap within 12 hours.", "line_status": "CONTINUE RUNNING", "steps": ["Adjust tension to 450N", "Inspect edge fraying", "Replace belt within 24h"], "energy_waste": "8-12%", "co2_prevented": "5.6 kg/day", "leakage_avoided": "None", "health_deviation": "N/A"}, 18000, False),
+    ("Visual", "Compressor A", {"urgency": "High", "diagnosis": "Bearing wear detected on main shaft — visible scoring on housing.", "line_status": "CONTINUE RUNNING", "steps": ["Apply emergency grease", "Schedule replacement within 48h", "Monitor temperature every 30 min"], "energy_waste": "14% (25.2 kWh/shift)", "co2_prevented": "2.0 kg/day", "leakage_avoided": "Oil Leak Avoided", "health_deviation": "N/A"}, 22000, False),
+    ("Acoustic", "Boiler Unit 2", {"urgency": "Medium", "diagnosis": "Minor pressure fluctuation detected — within acceptable range based on Tribal Knowledge.", "line_status": "CONTINUE RUNNING", "steps": ["Monitor for 2 hours", "Log pressure readings every 15 min"], "energy_waste": "7% (12.6 kWh/shift)", "co2_prevented": "1.0 kg/day", "leakage_avoided": "None Detected", "health_deviation": "18.4%"}, 0, False),
+    ("Visual", "Lathe #3", {"urgency": "Critical", "diagnosis": "Spindle misalignment — risk of catastrophic failure and workpiece ejection.", "line_status": "STOP LINE", "steps": ["Halt operations immediately", "Lock out / tag out machine", "Call maintenance team", "Realign spindle to spec"], "energy_waste": "22% (39.6 kWh/shift)", "co2_prevented": "3.2 kg/day", "leakage_avoided": "Coolant Leak Avoided", "health_deviation": "N/A"}, 38000, True),
+    ("Acoustic", "Hydraulic Press #1", {"urgency": "Low", "diagnosis": "Normal operating sound. Slight resonance in hydraulic lines — no action required.", "line_status": "CONTINUE RUNNING", "steps": ["Continue normal operation", "Schedule routine check next week"], "energy_waste": "2% (3.6 kWh/shift)", "co2_prevented": "0.3 kg/day", "leakage_avoided": "None Detected", "health_deviation": "6.2%"}, 0, False),
+    ("Visual", "Conveyor Belt B", {"urgency": "High", "diagnosis": "Belt tension below threshold — edge fraying detected. Risk of belt snap within 12 hours.", "line_status": "CONTINUE RUNNING", "steps": ["Adjust tension to 450N", "Inspect edge fraying", "Replace belt within 24h"], "energy_waste": "14% (25.2 kWh/shift)", "co2_prevented": "2.0 kg/day", "leakage_avoided": "None Detected", "health_deviation": "N/A"}, 22000, False),
 ]
 
 
